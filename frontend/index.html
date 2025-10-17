@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Финансовые транзакции</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        input, select, button { margin: 5px; }
+        table { border-collapse: collapse; width: 100%; margin-top: 20px; }
+        th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+        th { background-color: #eee; }
+        .filter-section, .analytics-section { margin-top: 30px; }
+    </style>
+</head>
+<body>
+
+<h1>Финансовые транзакции</h1>
+
+<h2>Добавить транзакцию</h2>
+<div>
+    <select id="type">
+        <option value="income">Доход</option>
+        <option value="expense">Расход</option>
+    </select>
+    <input type="text" id="category" placeholder="Категория">
+    <input type="number" id="amount" placeholder="Сумма" step="0.01">
+    <input type="date" id="date">
+    <input type="text" id="note" placeholder="Примечание">
+    <button onclick="addTransaction()">Добавить</button>
+</div>
+
+<div class="filter-section">
+    <h2>Фильтры транзакций</h2>
+    <select id="filterType">
+        <option value="">Все типы</option>
+        <option value="income">Доход</option>
+        <option value="expense">Расход</option>
+    </select>
+    <input type="text" id="filterCategory" placeholder="Категория">
+    <input type="date" id="filterFrom">
+    <input type="date" id="filterTo">
+    <input type="number" id="filterMin" placeholder="Мин сумма">
+    <input type="number" id="filterMax" placeholder="Макс сумма">
+    <button onclick="loadTransactions()">Применить фильтры</button>
+</div>
+
+<h2>Список транзакций</h2>
+<table id="transactionsTable">
+    <thead>
+    <tr>
+        <th>ID</th>
+        <th>Тип</th>
+        <th>Категория</th>
+        <th>Сумма</th>
+        <th>Дата</th>
+        <th>Примечание</th>
+    </tr>
+    </thead>
+    <tbody></tbody>
+</table>
+
+<div class="analytics-section">
+    <h2>Аналитика</h2>
+    <button onclick="loadAnalytics()">Обновить</button>
+    <pre id="analyticsOutput"></pre>
+</div>
+
+<script>
+    const baseUrl = 'http://localhost:8080/v1';
+
+
+    function isoDateTime(inputDate) {
+        if (!inputDate) return null;
+        return new Date(inputDate).toISOString();
+    }
+
+
+    function isoDate(inputDate) {
+        if (!inputDate) return null;
+        return inputDate;
+    }
+
+
+    async function addTransaction() {
+        const payload = {
+            type: document.getElementById("type").value,
+            category: document.getElementById("category").value,
+            amount: parseFloat(document.getElementById("amount").value),
+            date: isoDateTime(document.getElementById("date").value),
+            note: document.getElementById("note").value
+        };
+
+        console.log("Отправка payload:", payload);
+
+        try {
+            const res = await fetch(`${baseUrl}/items`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+
+            const data = await res.json();
+            if (res.ok) {
+                alert('Транзакция добавлена');
+                loadTransactions();
+                loadAnalytics();
+            } else {
+                alert('Ошибка: ' + JSON.stringify(data.error));
+            }
+        } catch (err) {
+            alert('Ошибка fetch: ' + err);
+            console.error(err);
+        }
+    }
+
+
+    async function loadTransactions() {
+        const params = new URLSearchParams();
+        const type = document.getElementById("filterType").value;
+        const category = document.getElementById("filterCategory").value;
+        const from = document.getElementById("filterFrom").value;
+        const to = document.getElementById("filterTo").value;
+        const min = document.getElementById("filterMin").value;
+        const max = document.getElementById("filterMax").value;
+
+        if (type) params.append('type', type);
+        if (category) params.append('category', category);
+        if (from) params.append('from', isoDate(from));
+        if (to) params.append('to', isoDate(to));
+        if (min) params.append('min_amount', min);
+        if (max) params.append('max_amount', max);
+
+        try {
+            const res = await fetch(`${baseUrl}/items?${params.toString()}`);
+            const data = await res.json();
+
+            const tbody = document.querySelector('#transactionsTable tbody');
+            tbody.innerHTML = '';
+
+            if (res.ok && data.data) {
+                data.data.forEach(t => {
+                    const row = tbody.insertRow();
+                    row.insertCell().innerText = t.id;
+                    row.insertCell().innerText = t.type;
+                    row.insertCell().innerText = t.category;
+                    row.insertCell().innerText = t.amount;
+                    row.insertCell().innerText = new Date(t.date).toLocaleDateString();
+                    row.insertCell().innerText = t.note || '';
+                });
+            } else {
+                tbody.innerHTML = `<tr><td colspan="6">Нет данных</td></tr>`;
+            }
+        } catch (err) {
+            console.error("Ошибка fetch транзакций:", err);
+        }
+    }
+
+
+    async function loadAnalytics() {
+        const params = new URLSearchParams();
+        const type = document.getElementById("filterType").value;
+        const category = document.getElementById("filterCategory").value;
+        const from = document.getElementById("filterFrom").value;
+        const to = document.getElementById("filterTo").value;
+        const min = document.getElementById("filterMin").value;
+        const max = document.getElementById("filterMax").value;
+
+        if (type) params.append('type', type);
+        if (category) params.append('category', category);
+        if (from) params.append('from', isoDate(from));
+        if (to) params.append('to', isoDate(to));
+        if (min) params.append('min_amount', min);
+        if (max) params.append('max_amount', max);
+
+        try {
+            const res = await fetch(`${baseUrl}/analytics?${params.toString()}`);
+            const data = await res.json();
+
+            document.getElementById("analyticsOutput").innerText = res.ok && data.data
+                ? JSON.stringify(data.data, null, 2)
+                : 'Нет данных';
+        } catch (err) {
+            console.error("Ошибка fetch аналитики:", err);
+            document.getElementById("analyticsOutput").innerText = 'Ошибка fetch';
+        }
+    }
+
+    window.onload = () => {
+        loadTransactions();
+        loadAnalytics();
+    };
+</script>
+
+</body>
+</html>
